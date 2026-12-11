@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/context/AuthContext";
@@ -38,7 +38,7 @@ export default function App() {
               }
             />
             <Route
-              path="/dashboard/links"
+              path="/links"
               element={
                 <ProtectedRoute>
                   <LinksPage />
@@ -46,15 +46,7 @@ export default function App() {
               }
             />
             <Route
-              path="/dashboard/analytics"
-              element={
-                <ProtectedRoute>
-                  <AnalyticsPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/dashboard/links/:id"
+              path="/links/:id"
               element={
                 <ProtectedRoute>
                   <LinkDetailPage />
@@ -62,13 +54,26 @@ export default function App() {
               }
             />
             <Route
-              path="/dashboard/settings"
+              path="/analytics"
+              element={
+                <ProtectedRoute>
+                  <AnalyticsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
               element={
                 <ProtectedRoute>
                   <SettingsPage />
                 </ProtectedRoute>
               }
             />
+
+            {/* Legacy /dashboard/* redirects */}
+            <Route path="/dashboard/links" element={<Navigate to="/links" replace />} />
+            <Route path="/dashboard/analytics" element={<Navigate to="/analytics" replace />} />
+            <Route path="/dashboard/settings" element={<Navigate to="/settings" replace />} />
 
             <Route path="/not-found" element={<NotFoundPage />} />
             <Route path="*" element={<NotFoundPage />} />

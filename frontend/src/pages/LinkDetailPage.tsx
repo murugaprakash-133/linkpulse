@@ -151,7 +151,7 @@ export default function LinkDetailPage() {
                 Dashboard
               </span>
               <ChevronRight className="w-3.5 h-3.5" />
-              <span className="hover:text-primary cursor-pointer" onClick={() => navigate("/dashboard/links")}>
+              <span className="hover:text-primary cursor-pointer" onClick={() => navigate("/links")}>
                 Links
               </span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -182,7 +182,7 @@ export default function LinkDetailPage() {
           </div>
 
           <button
-            onClick={() => navigate("/dashboard/links")}
+            onClick={() => navigate("/links")}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-outline-variant/50 hover:bg-surface-container-low dark:hover:bg-surface-container/20 rounded-lg text-xs font-semibold cursor-pointer text-on-surface-variant hover:text-on-surface transition-all"
           >
             <ArrowLeft className="w-4 h-4" />

@@ -260,7 +260,7 @@ export default function LandingPage() {
                 Use LinkPulse immediately out of the box, or connect and verify your own domain via DNS anytime.
               </p>
               <Link
-                to="/dashboard/settings"
+                to="/settings"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-primary dark:text-primary-fixed-dim hover:underline group/link"
               >
                 <span>Domain integration</span>

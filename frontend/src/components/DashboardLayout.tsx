@@ -16,6 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CreateLinkModal } from "@/components/CreateLinkModal";
+import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/ThemeProvider";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -64,23 +65,21 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     },
     {
       name: "Links",
-      href: "/dashboard/links",
+      href: "/links",
       icon: Link2,
-      active: location.pathname === "/dashboard/links",
+      active: location.pathname === "/links" || location.pathname.startsWith("/links/"),
     },
     {
       name: "Analytics",
-      href: "/dashboard/analytics",
+      href: "/analytics",
       icon: BarChart3,
-      active:
-        location.pathname === "/dashboard/analytics" ||
-        location.pathname.startsWith("/dashboard/links/"),
+      active: location.pathname === "/analytics",
     },
     {
       name: "Settings",
-      href: "/dashboard/settings",
+      href: "/settings",
       icon: Settings,
-      active: location.pathname === "/dashboard/settings",
+      active: location.pathname === "/settings",
     },
   ];
 
@@ -90,13 +89,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const renderSidebarContent = (isMobile: boolean) => (
     <>
-      <div className="mb-8 px-2 flex items-center justify-between gap-2">
+      <div className={cn("px-4 flex items-center justify-between gap-2", isMobile ? "mb-8" : "mb-10")}>
         <Link
           to="/"
           onClick={() => isMobile && setIsMobileOpen(false)}
           className="flex items-center gap-2.5 hover:opacity-90 min-w-0"
         >
-          <div className="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-white font-bold shadow-md shadow-primary/10 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-white font-bold shadow-md shadow-primary/10 shrink-0">
             LP
           </div>
           <div className="min-w-0">
@@ -107,27 +106,15 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           </div>
         </Link>
 
-        <div className="flex items-center gap-1 shrink-0">
+        {isMobile && (
           <button
             type="button"
-            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-            className="p-2 text-on-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-container/30 rounded-lg transition-colors cursor-pointer"
-            title="Toggle theme"
+            onClick={() => setIsMobileOpen(false)}
+            className="p-1 text-on-surface-variant hover:bg-surface-container rounded-lg cursor-pointer"
           >
-            <Sun className="h-4 w-4 hidden dark:block text-warning" />
-            <Moon className="h-4 w-4 block dark:hidden text-primary" />
+            <X className="h-5 w-5" />
           </button>
-
-          {isMobile && (
-            <button
-              type="button"
-              onClick={() => setIsMobileOpen(false)}
-              className="p-1.5 text-on-surface-variant hover:bg-surface-container rounded-lg cursor-pointer"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       <nav className="flex-1 space-y-1">
@@ -165,36 +152,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           <span>Create Link</span>
         </Button>
 
-        {/* Account Section in Sidebar */}
-        <div className="border-t border-outline-variant/30 pt-4 space-y-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (isMobile) setIsMobileOpen(false);
-              navigate("/dashboard/settings");
-            }}
-            className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-surface-container-low dark:hover:bg-surface-container/20 transition-colors text-left cursor-pointer"
-            title="Account Settings"
-          >
-            <div className="w-9 h-9 rounded-full overflow-hidden border border-outline-variant/40 bg-surface-container flex items-center justify-center shrink-0">
-              {userData?.avatarUrl ? (
-                <img src={userData.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-              ) : (
-                <User className="w-4 h-4 text-on-surface-variant" />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-on-surface truncate">{displayName}</p>
-              <p className="text-[10px] text-on-surface-variant truncate">{userData?.email || ""}</p>
-            </div>
-          </button>
-
+        <div className="border-t border-outline-variant/30 pt-4">
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 text-error hover:bg-error-container/20 rounded-lg px-4 py-2.5 transition-all duration-200 cursor-pointer text-left"
+            className="w-full flex items-center gap-3 text-error hover:bg-error-container/20 rounded-lg px-4 py-3 transition-all duration-200 cursor-pointer text-left"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4.5 w-4.5" />
             <span className="text-sm font-medium">Logout</span>
           </button>
         </div>
@@ -222,19 +186,76 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </div>
       )}
 
-      {/* Main Canvas (no desktop top bar) */}
+      {/* Main Canvas */}
       <div className="flex-1 md:ml-[260px] flex flex-col min-h-screen relative overflow-hidden">
-        <div className="md:hidden flex items-center justify-between px-4 py-3 bg-surface-container-lowest border-b border-outline-variant/20">
-          <button
-            type="button"
-            onClick={() => setIsMobileOpen(true)}
-            className="text-on-surface-variant hover:bg-surface-container p-1.5 rounded-lg cursor-pointer"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <span className="text-sm font-bold text-primary dark:text-primary-fixed-dim">LinkPulse</span>
-          <div className="w-8" />
-        </div>
+        <header className="sticky top-0 z-30 flex justify-between items-center px-6 py-4 bg-surface-container-lowest/80 dark:bg-surface/80 backdrop-blur-md border-b border-outline-variant/20 shadow-xs">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setIsMobileOpen(true)}
+              className="md:hidden text-on-surface-variant hover:bg-surface-container p-1.5 rounded-lg cursor-pointer"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="hidden md:flex items-center gap-4 text-sm font-semibold">
+              <Link
+                to="/dashboard"
+                className="text-primary dark:text-primary-fixed-dim border-b-2 border-primary pb-0.5 transition-colors"
+              >
+                Dashboard
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <Button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="hidden lg:flex items-center gap-2 text-xs font-bold cursor-pointer"
+              variant="default"
+              size="sm"
+            >
+              Shorten URL
+            </Button>
+
+            <button
+              type="button"
+              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              className="p-2 text-on-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-container/30 rounded-lg transition-colors cursor-pointer"
+              title="Toggle theme"
+            >
+              <Sun className="h-[18px] w-[18px] hidden dark:block text-warning" />
+              <Moon className="h-[18px] w-[18px] block dark:hidden text-primary" />
+            </button>
+
+            <DropdownMenu
+              trigger={
+                <div className="flex items-center gap-2 hover:opacity-90">
+                  <div className="w-8 h-8 rounded-full overflow-hidden border border-outline-variant/40 bg-surface-container flex items-center justify-center">
+                    {userData?.avatarUrl ? (
+                      <img src={userData.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-4 h-4 text-on-surface-variant" />
+                    )}
+                  </div>
+                  <span className="text-xs font-semibold hidden sm:inline text-on-surface">{displayName}</span>
+                </div>
+              }
+            >
+              <div className="px-4 py-2.5 border-b border-outline-variant/30 bg-surface-subtle/30">
+                <p className="text-xs font-bold text-on-surface">{displayName}</p>
+                <p className="text-[10px] text-on-surface-variant truncate mt-0.5">{userData?.email}</p>
+              </div>
+              <DropdownMenuItem onClick={() => navigate("/settings")}>
+                <Settings className="w-4 h-4" />
+                <span>Account Settings</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleLogout()}>
+                <LogOut className="w-4 h-4 text-error" />
+                <span className="text-error font-semibold">Logout</span>
+              </DropdownMenuItem>
+            </DropdownMenu>
+          </div>
+        </header>
 
         <main className="flex-1 overflow-y-auto bg-background p-6 md:p-8">{children}</main>
       </div>

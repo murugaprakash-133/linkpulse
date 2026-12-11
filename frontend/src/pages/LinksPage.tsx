@@ -219,7 +219,7 @@ export default function LinksPage() {
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <span
-                                onClick={() => navigate(`/dashboard/links/${link.id}`)}
+                                onClick={() => navigate(`/links/${link.id}`)}
                                 className="font-mono font-bold text-primary dark:text-primary-fixed-dim text-sm cursor-pointer hover:underline"
                               >
                                 {display}
@@ -271,7 +271,7 @@ export default function LinksPage() {
                                 </button>
                               }
                             >
-                              <DropdownMenuItem onClick={() => navigate(`/dashboard/links/${link.id}`)}>
+                              <DropdownMenuItem onClick={() => navigate(`/links/${link.id}`)}>
                                 <Eye className="w-4 h-4" />
                                 <span>Analytics &amp; Edit</span>
                               </DropdownMenuItem>

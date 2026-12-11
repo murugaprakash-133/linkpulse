@@ -166,10 +166,10 @@ erDiagram
 | `/auth/callback` | `AuthCallbackPage` | Public | OAuth code exchange |
 | `/unlock/:shortCode` | `UnlockLinkPage` | Public | Password prompt for protected short links |
 | `/dashboard` | `DashboardPage` | Protected | Overview metrics, recent links, CSV export |
-| `/dashboard/links` | `LinksPage` | Protected | Full link management, filtering, search, CSV export |
-| `/dashboard/analytics` | `AnalyticsPage` | Protected | Workspace & per-link analytics with timeframe & link selector |
-| `/dashboard/links/:id` | `LinkDetailPage` | Protected | Per-link analytics, QR download, link settings |
-| `/dashboard/settings` | `SettingsPage` | Protected | Profile, security, optional custom domains (DNS verify), API keys |
+| `/links` | `LinksPage` | Protected | Full link management, filtering, search, CSV export |
+| `/links/:id` | `LinkDetailPage` | Protected | Per-link analytics, QR download, link settings |
+| `/analytics` | `AnalyticsPage` | Protected | Workspace & per-link analytics with timeframe & link selector |
+| `/settings` | `SettingsPage` | Protected | Profile, security, optional custom domains (DNS verify), API keys |
 | `/not-found`, `*` | `NotFoundPage` | Public | Invalid/expired/paused link page |
 
 ---
