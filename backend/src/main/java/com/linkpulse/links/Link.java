@@ -23,14 +23,17 @@ public class Link {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true, length = 15)
+    @Column(nullable = false, length = 50)
     private String shortCode;
 
     @Column(nullable = false, length = 2048)
     private String destinationUrl;
 
-    @Column(unique = true, length = 50)
+    @Column(length = 50)
     private String customAlias;
+
+    @Column(length = 255)
+    private String title;
 
     @Column(nullable = false)
     private UUID userId;
@@ -39,9 +42,11 @@ public class Link {
 
     private LocalDate expirationDate;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean isActive = true;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean isPasswordProtected = false;
 

@@ -21,6 +21,15 @@ public class AnalyticsController {
     private final AnalyticsService analyticsService;
     private final LinkService linkService;
 
+    @GetMapping("/overview")
+    public ResponseEntity<AnalyticsSummaryResponse> getOverview(
+            @RequestParam(defaultValue = "30d") String range
+    ) {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        AnalyticsSummaryResponse overview = analyticsService.getWorkspaceOverview(userId, range);
+        return ResponseEntity.ok(overview);
+    }
+
     @GetMapping("/links/{id}/summary")
     public ResponseEntity<AnalyticsSummaryResponse> getSummary(@PathVariable UUID id) {
         UUID userId = SecurityUtils.getCurrentUserId();
@@ -34,7 +43,7 @@ public class AnalyticsController {
             @RequestParam(defaultValue = "30d") String range
     ) {
         UUID userId = SecurityUtils.getCurrentUserId();
-        linkService.getLink(id, userId); // verify ownership
+        linkService.getLink(id, userId);
         List<AnalyticsSummaryResponse.TimeSeriesPoint> points = analyticsService.getTimeseriesStats(id, range);
         return ResponseEntity.ok(points);
     }
@@ -42,7 +51,7 @@ public class AnalyticsController {
     @GetMapping("/links/{id}/geography")
     public ResponseEntity<List<AnalyticsSummaryResponse.StatPoint>> getGeography(@PathVariable UUID id) {
         UUID userId = SecurityUtils.getCurrentUserId();
-        linkService.getLink(id, userId); // verify ownership
+        linkService.getLink(id, userId);
         List<AnalyticsSummaryResponse.StatPoint> points = analyticsService.getGeographyStats(id);
         return ResponseEntity.ok(points);
     }
@@ -50,7 +59,7 @@ public class AnalyticsController {
     @GetMapping("/links/{id}/devices")
     public ResponseEntity<List<AnalyticsSummaryResponse.StatPoint>> getDevices(@PathVariable UUID id) {
         UUID userId = SecurityUtils.getCurrentUserId();
-        linkService.getLink(id, userId); // verify ownership
+        linkService.getLink(id, userId);
         List<AnalyticsSummaryResponse.StatPoint> points = analyticsService.getDeviceStats(id);
         return ResponseEntity.ok(points);
     }
@@ -58,7 +67,7 @@ public class AnalyticsController {
     @GetMapping("/links/{id}/referrers")
     public ResponseEntity<List<AnalyticsSummaryResponse.StatPoint>> getReferrers(@PathVariable UUID id) {
         UUID userId = SecurityUtils.getCurrentUserId();
-        linkService.getLink(id, userId); // verify ownership
+        linkService.getLink(id, userId);
         List<AnalyticsSummaryResponse.StatPoint> points = analyticsService.getReferrerStats(id);
         return ResponseEntity.ok(points);
     }

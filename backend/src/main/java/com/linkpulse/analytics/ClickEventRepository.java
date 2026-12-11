@@ -12,13 +12,11 @@ import java.util.UUID;
 @Repository
 public interface ClickEventRepository extends JpaRepository<ClickEvent, UUID> {
 
-    // Projection for simple key-value results
     interface KeyValueProjection {
         String getLabel();
         Long getCount();
     }
 
-    // Projection for timeseries results
     interface TimeSeriesProjection {
         String getDateStr();
         Long getCount();
@@ -59,4 +57,42 @@ public interface ClickEventRepository extends JpaRepository<ClickEvent, UUID> {
             "GROUP BY referrer " +
             "ORDER BY count DESC", nativeQuery = true)
     List<KeyValueProjection> findReferrerStats(@Param("linkId") UUID linkId);
+
+    // Workspace-wide aggregate queries (across all links owned by userId)
+    @Query(value = "SELECT COUNT(c.id) FROM click_events c JOIN links l ON c.link_id = l.id WHERE l.user_id = :userId", nativeQuery = true)
+    Long countByUserId(@Param("userId") UUID userId);
+
+    @Query(value = "SELECT COUNT(DISTINCT c.ip_hash) FROM click_events c JOIN links l ON c.link_id = l.id WHERE l.user_id = :userId", nativeQuery = true)
+    Long countUniqueVisitorsByUserId(@Param("userId") UUID userId);
+
+    @Query(value = "SELECT c.country FROM click_events c JOIN links l ON c.link_id = l.id WHERE l.user_id = :userId GROUP BY c.country ORDER BY COUNT(*) DESC LIMIT 1", nativeQuery = true)
+    String findTopCountryByUserId(@Param("userId") UUID userId);
+
+    @Query(value = "SELECT TO_CHAR(DATE_TRUNC('day', c.timestamp), 'YYYY-MM-DD') AS dateStr, COUNT(*) AS count " +
+            "FROM click_events c JOIN links l ON c.link_id = l.id " +
+            "WHERE l.user_id = :userId AND c.timestamp >= :startDate " +
+            "GROUP BY DATE_TRUNC('day', c.timestamp) " +
+            "ORDER BY DATE_TRUNC('day', c.timestamp) ASC", nativeQuery = true)
+    List<TimeSeriesProjection> findTimeseriesStatsByUserId(@Param("userId") UUID userId, @Param("startDate") Instant startDate);
+
+    @Query(value = "SELECT c.country AS label, COUNT(*) AS count " +
+            "FROM click_events c JOIN links l ON c.link_id = l.id " +
+            "WHERE l.user_id = :userId " +
+            "GROUP BY c.country " +
+            "ORDER BY count DESC", nativeQuery = true)
+    List<KeyValueProjection> findGeographyStatsByUserId(@Param("userId") UUID userId);
+
+    @Query(value = "SELECT c.device_type AS label, COUNT(*) AS count " +
+            "FROM click_events c JOIN links l ON c.link_id = l.id " +
+            "WHERE l.user_id = :userId " +
+            "GROUP BY c.device_type " +
+            "ORDER BY count DESC", nativeQuery = true)
+    List<KeyValueProjection> findDeviceStatsByUserId(@Param("userId") UUID userId);
+
+    @Query(value = "SELECT c.referrer AS label, COUNT(*) AS count " +
+            "FROM click_events c JOIN links l ON c.link_id = l.id " +
+            "WHERE l.user_id = :userId " +
+            "GROUP BY c.referrer " +
+            "ORDER BY count DESC", nativeQuery = true)
+    List<KeyValueProjection> findReferrerStatsByUserId(@Param("userId") UUID userId);
 }

@@ -26,7 +26,12 @@ public class CustomDomain {
     private String domainName;
 
     @Column(nullable = false, length = 50)
-    private String verificationStatus; // e.g., "Pending DNS", "Active"
+    private String verificationStatus; // "Pending DNS", "Active"
+
+    @Column(length = 128)
+    private String verificationToken;
+
+    private Instant verifiedAt;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;

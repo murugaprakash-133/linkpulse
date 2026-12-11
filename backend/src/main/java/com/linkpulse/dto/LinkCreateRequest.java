@@ -10,16 +10,18 @@ public record LinkCreateRequest(
     @NotBlank(message = "Destination URL is required")
     @Pattern(regexp = "^https?://.*", message = "Invalid URL format")
     String destinationUrl,
-    
+
     String customAlias,
-    
+
+    String title,
+
     UUID customDomainId,
-    
+
     LocalDate expirationDate,
-    
+
     boolean isPasswordProtected,
-    
+
     String password,
-    
+
     List<String> tags
 ) {}

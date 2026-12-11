@@ -25,7 +25,7 @@ public class ClickEvent {
     @Column(nullable = false)
     private UUID linkId;
 
-    @Column(nullable = false, length = 15)
+    @Column(nullable = false, length = 50)
     private String shortCode;
 
     @Column(nullable = false, updatable = false)

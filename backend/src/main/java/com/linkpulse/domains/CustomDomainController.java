@@ -33,6 +33,13 @@ public class CustomDomainController {
         return ResponseEntity.ok(response);
     }
 
+    @PostMapping("/{id}/verify")
+    public ResponseEntity<DomainResponse> verifyDomain(@PathVariable UUID id) {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        DomainResponse response = customDomainService.verifyDomain(id, userId);
+        return ResponseEntity.ok(response);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDomain(@PathVariable UUID id) {
         UUID userId = SecurityUtils.getCurrentUserId();

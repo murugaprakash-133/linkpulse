@@ -1,10 +1,11 @@
 package com.linkpulse.config;
 
+import com.linkpulse.dto.ApiKeyCreateResponse;
 import com.linkpulse.dto.ApiKeyRequest;
 import com.linkpulse.dto.ApiKeyResponse;
-import com.linkpulse.dto.ApiKeyCreateResponse;
 import com.linkpulse.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ApiKeyService {
@@ -31,17 +33,20 @@ public class ApiKeyService {
         for (int i = 0; i < 32; i++) {
             sb.append(chars.charAt(random.nextInt(chars.length())));
         }
-        String rawKey = "lp_live_" + sb.toString();
+        String rawKey = "lp_live_" + sb;
         String hashedKey = hashKey(rawKey);
+        String prefix = rawKey.substring(0, 12);
 
         ApiKey apiKey = ApiKey.builder()
                 .userId(userId)
                 .keyHash(hashedKey)
-                .label(request.label())
+                .keyPrefix(prefix)
+                .label(request.label().trim())
                 .revoked(false)
                 .build();
 
         ApiKey saved = apiKeyRepository.save(apiKey);
+        log.info("Generated API key id={} label='{}' userId={}", saved.getId(), saved.getLabel(), userId);
 
         return new ApiKeyCreateResponse(
                 saved.getId(),
@@ -55,15 +60,19 @@ public class ApiKeyService {
     @Transactional(readOnly = true)
     public List<ApiKeyResponse> getKeys(UUID userId) {
         List<ApiKey> keys = apiKeyRepository.findByUserId(userId);
-        return keys.stream().map(key -> new ApiKeyResponse(
-                key.getId(),
-                key.getUserId(),
-                key.getLabel(),
-                "lp_live_••••" + (key.getKeyHash().length() >= 4 ? key.getKeyHash().substring(0, 4) : "xxxx") + "...",
-                key.getCreatedAt(),
-                key.getLastUsedAt(),
-                key.isRevoked()
-        )).collect(Collectors.toList());
+        log.debug("Fetched {} API keys for userId={}", keys.size(), userId);
+        return keys.stream().map(key -> {
+            String prefix = key.getKeyPrefix() != null ? key.getKeyPrefix() : "lp_live_";
+            return new ApiKeyResponse(
+                    key.getId(),
+                    key.getUserId(),
+                    key.getLabel(),
+                    prefix + "••••••••••••••••",
+                    key.getCreatedAt(),
+                    key.getLastUsedAt(),
+                    key.isRevoked()
+            );
+        }).collect(Collectors.toList());
     }
 
     @Transactional
@@ -71,14 +80,16 @@ public class ApiKeyService {
         ApiKey apiKey = apiKeyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("API Key not found"));
         if (!apiKey.getUserId().equals(userId)) {
+            log.warn("Unauthorized API key revoke attempt keyId={} by userId={}", id, userId);
             throw new AccessDeniedException("You do not own this API key");
         }
 
         apiKey.setRevoked(true);
         apiKeyRepository.save(apiKey);
+        log.info("Revoked API key id={} label='{}' userId={}", id, apiKey.getLabel(), userId);
     }
 
-    public String hashKey(String rawKey) {
+    public static String hashKey(String rawKey) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(rawKey.getBytes(StandardCharsets.UTF_8));

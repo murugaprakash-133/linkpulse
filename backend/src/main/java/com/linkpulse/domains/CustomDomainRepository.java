@@ -11,5 +11,6 @@ import java.util.UUID;
 public interface CustomDomainRepository extends JpaRepository<CustomDomain, UUID> {
     List<CustomDomain> findByUserId(UUID userId);
     Optional<CustomDomain> findByIdAndUserId(UUID id, UUID userId);
+    Optional<CustomDomain> findByDomainNameIgnoreCaseAndVerificationStatus(String domainName, String verificationStatus);
     boolean existsByDomainName(String domainName);
 }

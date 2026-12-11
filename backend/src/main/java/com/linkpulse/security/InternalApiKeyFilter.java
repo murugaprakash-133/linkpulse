@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -14,6 +15,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
+@Slf4j
 @Component
 public class InternalApiKeyFilter extends OncePerRequestFilter {
 
@@ -34,7 +36,10 @@ public class InternalApiKeyFilter extends OncePerRequestFilter {
                         "SYSTEM", null, List.of(new SimpleGrantedAuthority("ROLE_SYSTEM"))
                 );
                 SecurityContextHolder.getContext().setAuthentication(auth);
+                log.debug("Authenticated internal SYSTEM call for {} {}", request.getMethod(), path);
             } else {
+                log.warn("Rejected internal API call for {} {} from {}: invalid X-LinkPulse-Internal-Key",
+                        request.getMethod(), path, request.getRemoteAddr());
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json");
                 response.getWriter().write("{\"status\":401,\"message\":\"Invalid Internal API Key\",\"timestamp\":" + System.currentTimeMillis() + "}");

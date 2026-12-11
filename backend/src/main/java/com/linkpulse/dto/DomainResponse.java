@@ -8,5 +8,8 @@ public record DomainResponse(
     UUID userId,
     String domainName,
     String verificationStatus,
+    String verificationToken,
+    String cnameTarget,
+    Instant verifiedAt,
     Instant createdAt
 ) {}

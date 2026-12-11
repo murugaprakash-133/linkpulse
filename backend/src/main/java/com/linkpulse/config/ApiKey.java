@@ -25,6 +25,9 @@ public class ApiKey {
     @Column(nullable = false, unique = true, length = 255)
     private String keyHash;
 
+    @Column(length = 32)
+    private String keyPrefix;
+
     @Column(nullable = false, length = 100)
     private String label;
 
@@ -33,6 +36,7 @@ public class ApiKey {
 
     private Instant lastUsedAt;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean revoked = false;
 

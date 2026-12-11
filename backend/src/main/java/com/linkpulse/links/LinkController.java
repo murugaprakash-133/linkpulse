@@ -8,10 +8,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -71,5 +75,38 @@ public class LinkController {
         UUID userId = SecurityUtils.getCurrentUserId();
         LinkResponse response = linkService.toggleStatus(id, userId);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportLinksCsv() {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        List<LinkResponse> links = linkService.getAllLinksForExport(userId);
+
+        StringBuilder csv = new StringBuilder("id,shortCode,title,destinationUrl,customDomain,clicks,status,expirationDate,createdAt\n");
+        for (LinkResponse l : links) {
+            csv.append(escapeCsv(String.valueOf(l.id()))).append(',')
+               .append(escapeCsv(l.shortCode())).append(',')
+               .append(escapeCsv(l.title())).append(',')
+               .append(escapeCsv(l.destinationUrl())).append(',')
+               .append(escapeCsv(l.customDomainName() != null ? l.customDomainName() : "")).append(',')
+               .append(l.clickCount()).append(',')
+               .append(l.isActive() ? "active" : "paused").append(',')
+               .append(escapeCsv(l.expirationDate() != null ? l.expirationDate().toString() : "")).append(',')
+               .append(escapeCsv(l.createdAt() != null ? l.createdAt().toString() : "")).append('\n');
+        }
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"linkpulse-links.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String escapeCsv(String value) {
+        if (value == null) return "";
+        String escaped = value.replace("\"", "\"\"");
+        if (escaped.contains(",") || escaped.contains("\"") || escaped.contains("\n")) {
+            return "\"" + escaped + "\"";
+        }
+        return escaped;
     }
 }
