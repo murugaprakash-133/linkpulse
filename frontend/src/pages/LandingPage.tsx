@@ -8,7 +8,6 @@ import {
   Zap,
   Copy,
   Download,
-  QrCode,
   Sparkles,
   Sun,
   Moon,
@@ -16,48 +15,77 @@ import {
   Check,
   Mail,
 } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTheme } from "@/components/ThemeProvider";
+import { useAuth } from "@/context/AuthContext";
+import { api, getShortDisplay, getShortUrl } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function LandingPage() {
   const navigate = useNavigate();
   const { resolvedTheme, setTheme } = useTheme();
+  const { session } = useAuth();
 
   const [url, setUrl] = React.useState("");
   const [alias, setAlias] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const [result, setResult] = React.useState<string | null>(null);
+  const [resultUrl, setResultUrl] = React.useState<string | null>(null);
+  const [resultDisplay, setResultDisplay] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
+  const qrRef = React.useRef<HTMLDivElement>(null);
 
-  const handleShorten = (e: React.FormEvent) => {
+  const handleShorten = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url) return;
 
-    setLoading(true);
-    setResult(null);
+    if (!session) {
+      toast.info("Sign in to create and track real short links.");
+      navigate("/login");
+      return;
+    }
 
-    setTimeout(() => {
+    setLoading(true);
+    setResultUrl(null);
+    setResultDisplay(null);
+
+    try {
+      const created = await api.createLink({
+        originalUrl: url,
+        shortCode: alias.trim() || undefined,
+      });
+      setResultUrl(getShortUrl(created.shortCode, created.customDomainName));
+      setResultDisplay(getShortDisplay(created.shortCode, created.customDomainName));
+      toast.success("Short link created!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create short link");
+    } finally {
       setLoading(false);
-      const shortAlias = alias.trim() || Math.random().toString(36).substring(2, 9);
-      setResult(`lp.co/${shortAlias}`);
-      toast.success("Short link created! (Simulated)");
-    }, 600);
+    }
   };
 
   const handleCopy = () => {
-    if (result) {
-      navigator.clipboard.writeText(`https://${result}`);
+    if (resultUrl) {
+      navigator.clipboard.writeText(resultUrl);
       setCopied(true);
       toast.success("Copied to clipboard!");
       setTimeout(() => setCopied(false), 2000);
     }
   };
 
+  const handleDownloadQr = () => {
+    const canvas = qrRef.current?.querySelector("canvas");
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = "linkpulse-qr.png";
+    a.click();
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-surface-bg text-on-surface font-sans">
-      {/* Navbar */}
       <nav className="fixed top-0 w-full z-50 flex justify-between items-center px-6 md:px-12 py-4 bg-white/80 dark:bg-surface/80 backdrop-blur-md border-b border-outline-variant/20 shadow-xs">
         <div
           className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-primary dark:text-primary-fixed-dim cursor-pointer"
@@ -103,14 +131,12 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      {/* Main Container */}
       <main className="flex-grow pt-32 pb-20 px-6 max-w-7xl mx-auto w-full">
-        {/* Hero Section */}
         <section className="text-center mb-24 max-w-4xl mx-auto flex flex-col items-center">
           <div className="inline-flex items-center gap-2 bg-primary/10 dark:bg-primary-fixed/20 text-primary dark:text-primary-fixed-dim px-4 py-1.5 rounded-full mb-8">
             <Sparkles className="w-4 h-4 fill-current" />
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider">
-              Enterprise Performance Tracking
+              Real-Time Performance Tracking
             </span>
           </div>
 
@@ -118,10 +144,9 @@ export default function LandingPage() {
             Shorten links. <span className="text-primary dark:text-primary-fixed-dim">Track everything.</span>
           </h1>
           <p className="text-on-surface-variant dark:text-outline-variant max-w-2xl text-base md:text-lg mb-12 leading-relaxed font-medium">
-            Transform long, cumbersome URLs into high-performance short links. LinkPulse provides real-time analytics and deep data insights for every click you generate.
+            Transform long URLs into fast, trackable short links with device, referrer, and QR code analytics.
           </p>
 
-          {/* Inline URL Shortener */}
           <div className="w-full max-w-3xl pulse-shadow p-6 md:p-8 bg-white dark:bg-surface-container-lowest rounded-2xl border border-outline-variant/50 relative">
             <form onSubmit={handleShorten} className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-7">
@@ -157,22 +182,27 @@ export default function LandingPage() {
                   className="w-full h-11 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Shorten</span>
+                  <span>{session ? "Shorten" : "Sign In"}</span>
                 </Button>
               </div>
             </form>
 
-            {result && (
+            {resultUrl && (
               <div className="mt-8 pt-8 border-t border-outline-variant/30 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                <div className="flex flex-col sm:flex-row items-center justify-between p-4 bg-surface-container-low dark:bg-surface-subtle/40 border border-primary/20 rounded-xl">
-                  <div className="flex items-center gap-4 mb-4 sm:mb-0">
-                    <div className="w-12 h-12 flex items-center justify-center bg-white dark:bg-surface-container-lowest rounded-xl shadow-xs text-primary dark:text-primary-fixed-dim">
-                      <QrCode className="w-6 h-6" />
+                <div className="flex flex-col sm:flex-row items-center justify-between p-4 bg-surface-container-low dark:bg-surface-subtle/40 border border-primary/20 rounded-xl gap-4">
+                  <div className="flex items-center gap-4">
+                    <div ref={qrRef} className="p-1.5 bg-white rounded-xl shadow-xs">
+                      <QRCodeCanvas value={resultUrl} size={48} />
                     </div>
                     <div className="text-left">
-                      <p className="font-mono font-bold text-primary dark:text-primary-fixed-dim text-lg leading-none">
-                        {result}
-                      </p>
+                      <a
+                        href={resultUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono font-bold text-primary dark:text-primary-fixed-dim text-base leading-none hover:underline"
+                      >
+                        {resultDisplay}
+                      </a>
                       <p className="text-xs text-on-surface-variant dark:text-outline-variant truncate max-w-xs mt-1">
                         Redirects to: {url}
                       </p>
@@ -187,7 +217,7 @@ export default function LandingPage() {
                       {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                       <span>{copied ? "Copied" : "Copy Link"}</span>
                     </Button>
-                    <Button variant="outline" className="px-3 cursor-pointer" title="Download QR">
+                    <Button onClick={handleDownloadQr} variant="outline" className="px-3 cursor-pointer" title="Download QR">
                       <Download className="w-4 h-4" />
                     </Button>
                   </div>
@@ -197,7 +227,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Feature Cards Grid */}
         <section id="features" className="mb-32">
           <div className="flex flex-col items-center mb-16">
             <h2 className="text-2xl md:text-3xl font-extrabold text-center mb-3">Engineered for Performance</h2>
@@ -211,7 +240,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-lg font-bold mb-3 text-on-surface">Real-time Analytics</h3>
               <p className="text-sm text-on-surface-variant dark:text-outline-variant leading-relaxed mb-6">
-                Monitor click-through rates, geographical data, and device types as they happen. Zero latency reporting for high-velocity campaigns.
+                Monitor click velocity, referrers, and device types asynchronously without slowing down visitor redirects.
               </p>
               <Link
                 to="/dashboard"
@@ -226,9 +255,9 @@ export default function LandingPage() {
               <div className="w-14 h-14 bg-surface-container-low dark:bg-surface-container rounded-2xl flex items-center justify-center mb-6 text-on-surface-variant group-hover:bg-primary/10 group-hover:text-primary dark:group-hover:bg-primary-fixed/20 dark:group-hover:text-primary-fixed-dim transition-all duration-300">
                 <Globe className="w-7 h-7" />
               </div>
-              <h3 className="text-lg font-bold mb-3 text-on-surface">Custom Domains</h3>
+              <h3 className="text-lg font-bold mb-3 text-on-surface">Optional Custom Domains</h3>
               <p className="text-sm text-on-surface-variant dark:text-outline-variant leading-relaxed mb-6">
-                Maintain brand consistency by using your own branded domains. Increase trust and click rates by up to 34% with recognizable links.
+                Use LinkPulse immediately out of the box, or connect and verify your own domain via DNS anytime.
               </p>
               <Link
                 to="/dashboard/settings"
@@ -243,62 +272,39 @@ export default function LandingPage() {
               <div className="w-14 h-14 bg-surface-container-low dark:bg-surface-container rounded-2xl flex items-center justify-center mb-6 text-on-surface-variant group-hover:bg-primary/10 group-hover:text-primary dark:group-hover:bg-primary-fixed/20 dark:group-hover:text-primary-fixed-dim transition-all duration-300">
                 <Zap className="w-7 h-7" />
               </div>
-              <h3 className="text-lg font-bold mb-3 text-on-surface">Fast Redirects</h3>
+              <h3 className="text-lg font-bold mb-3 text-on-surface">Redis-Cached Redirects</h3>
               <p className="text-sm text-on-surface-variant dark:text-outline-variant leading-relaxed mb-6">
-                Our global edge network ensures redirects happen in milliseconds. No slow hops, just pure speed for a seamless user journey.
+                Active shortcodes are cached in Redis with PostgreSQL fallback, expiration checks, and optional password locks.
               </p>
               <Link
                 to="/dashboard"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-primary dark:text-primary-fixed-dim hover:underline group/link"
               >
-                <span>Infrastructure status</span>
+                <span>Open workspace</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/link:translate-x-1" />
               </Link>
             </div>
           </div>
         </section>
 
-        {/* Social Proof & Bento Segment */}
         <section className="mb-10">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            <div className="md:col-span-7 bg-primary text-white p-8 md:p-10 rounded-2xl flex flex-col justify-between overflow-hidden relative shadow-lg">
-              <div className="z-10 max-w-md">
-                <h4 className="text-xl md:text-2xl font-bold mb-3">Trusted by 10k+ Creators</h4>
-                <p className="text-sm opacity-80 leading-relaxed mb-8">
-                  From solo marketers to global enterprise teams, LinkPulse is the backend infrastructure driving secure digital reach.
-                </p>
-                <Button
-                  onClick={() => navigate("/signup")}
-                  className="bg-white text-primary hover:bg-surface-container-high transition-colors font-bold px-6 py-3 cursor-pointer"
-                >
-                  Join the Pulse
-                </Button>
-              </div>
-              <div className="absolute right-0 bottom-0 opacity-10 pointer-events-none translate-x-12 translate-y-12">
-                <Globe className="w-72 h-72" />
-              </div>
-            </div>
-
-            <div className="md:col-span-5 bg-surface-container-high dark:bg-surface-container/30 border border-outline-variant/30 p-8 rounded-2xl flex flex-col justify-center text-center">
-              <div className="text-4xl font-extrabold text-primary dark:text-primary-fixed-dim mb-1">12.5M+</div>
-              <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-on-surface-variant">
-                Links Shortened
+          <div className="bg-primary text-white p-8 md:p-10 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 overflow-hidden relative shadow-lg">
+            <div className="z-10 max-w-lg">
+              <h4 className="text-xl md:text-2xl font-bold mb-2">Ready to shorten &amp; track?</h4>
+              <p className="text-sm opacity-85 leading-relaxed">
+                Create your workspace, generate QR codes, manage API keys, and monitor every click from one dashboard.
               </p>
-
-              <div className="w-full mt-6 bg-white dark:bg-surface-container-lowest/50 h-28 rounded-xl flex items-end justify-between p-4 gap-2.5">
-                <div className="bg-primary/30 w-full h-[35%] rounded-md" />
-                <div className="bg-primary/50 w-full h-[55%] rounded-md" />
-                <div className="bg-primary/40 w-full h-[45%] rounded-md" />
-                <div className="bg-primary/70 w-full h-[75%] rounded-md" />
-                <div className="bg-primary w-full h-full rounded-md" />
-                <div className="bg-primary/60 w-full h-[65%] rounded-md" />
-              </div>
             </div>
+            <Button
+              onClick={() => navigate("/signup")}
+              className="z-10 bg-white text-primary hover:bg-surface-container-high transition-colors font-bold px-6 py-3 cursor-pointer shrink-0"
+            >
+              Get Started Free
+            </Button>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
       <footer className="w-full py-12 px-6 md:px-12 bg-surface-container-lowest dark:bg-surface/50 border-t border-outline-variant/30 mt-auto">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
           <div>
@@ -307,34 +313,16 @@ export default function LandingPage() {
               <span>LinkPulse</span>
             </div>
             <p className="text-xs text-on-surface-variant dark:text-outline-variant max-w-xs leading-relaxed">
-              Building the future of digital connectivity through intelligent, real-time link shortener infrastructure.
+              Open URL shortener &amp; click analytics platform powered by React, Vite, Spring Boot, PostgreSQL, and Redis.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-12">
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-on-surface-variant">Product</span>
-              <a href="#features" className="text-xs text-on-surface-variant hover:text-primary transition-colors">Features</a>
-              <a href="#" className="text-xs text-on-surface-variant hover:text-primary transition-colors">Pricing</a>
-            </div>
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-on-surface-variant">Legal</span>
-              <a href="#" className="text-xs text-on-surface-variant hover:text-primary transition-colors">Privacy Policy</a>
-              <a href="#" className="text-xs text-on-surface-variant hover:text-primary transition-colors">Terms</a>
-            </div>
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-on-surface-variant">Support</span>
-              <a href="#" className="text-xs text-on-surface-variant hover:text-primary transition-colors">API Status</a>
-              <a href="#" className="text-xs text-on-surface-variant hover:text-primary transition-colors">Support Center</a>
-            </div>
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-outline-variant/20 flex flex-col sm:flex-row justify-between items-center gap-4 text-[10px] font-mono text-on-surface-variant">
-          <span>© 2024 LinkPulse Infrastructure. All rights reserved.</span>
-          <div className="flex gap-4">
-            <a href="#" className="hover:text-primary"><Globe className="w-4.5 h-4.5" /></a>
-            <a href="#" className="hover:text-primary"><Mail className="w-4.5 h-4.5" /></a>
+          <div className="flex gap-4 text-on-surface-variant">
+            <Link to="/dashboard" className="text-xs hover:text-primary transition-colors">Dashboard</Link>
+            <Link to="/login" className="text-xs hover:text-primary transition-colors">Sign In</Link>
+            <Link to="/signup" className="text-xs hover:text-primary transition-colors">Sign Up</Link>
+            <a href="#" className="hover:text-primary"><Globe className="w-4 h-4" /></a>
+            <a href="#" className="hover:text-primary"><Mail className="w-4 h-4" /></a>
           </div>
         </div>
       </footer>

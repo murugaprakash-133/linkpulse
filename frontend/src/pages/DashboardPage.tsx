@@ -11,6 +11,7 @@ import {
   Eye,
   Trash2,
   AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { MetricCard } from "@/components/MetricCard";
@@ -24,8 +25,8 @@ import { DeviceBreakdownChart } from "@/components/charts/DeviceBreakdownChart";
 import { GeographyChart } from "@/components/charts/GeographyChart";
 import { TopReferrersChart } from "@/components/charts/TopReferrersChart";
 import DashboardSkeleton from "@/components/LoadingSkeleton";
-import { api, AuthError } from "@/lib/api";
-import type { Link, AnalyticsSummary, ClicksOverTimePoint } from "@/types";
+import { api, AuthError, getShortDisplay, getShortUrl } from "@/lib/api";
+import type { Link, AnalyticsSummary } from "@/types";
 import { toast } from "sonner";
 
 export default function DashboardPage() {
@@ -45,50 +46,13 @@ export default function DashboardPage() {
   const fetchData = React.useCallback(async () => {
     setError(null);
     try {
-      const linksPage = await api.getLinks(page, size);
-      const fetchedLinks = linksPage.content || [];
-      setLinks(fetchedLinks);
+      const [linksPage, overview] = await Promise.all([
+        api.getLinks(page, size),
+        api.getWorkspaceAnalytics(`${timeframe}d`),
+      ]);
+      setLinks(linksPage.content || []);
       setTotalElements(linksPage.totalElements || 0);
-
-      const totalClicks = fetchedLinks.reduce((sum, link) => sum + link.clicks, 0);
-
-      const clicksOverTime: ClicksOverTimePoint[] = [];
-      const date = new Date();
-      date.setDate(date.getDate() - timeframe);
-      for (let i = 0; i < timeframe; i++) {
-        date.setDate(date.getDate() + 1);
-        const displayDate = date.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
-        const dayClicks = Math.floor((totalClicks / timeframe) * (0.8 + Math.random() * 0.4));
-        clicksOverTime.push({
-          date: displayDate,
-          clicks: Number.isNaN(dayClicks) ? 0 : dayClicks,
-        });
-      }
-
-      const fetchedAnalytics: AnalyticsSummary = {
-        totalClicks,
-        uniqueVisitors: Math.floor(totalClicks * 0.68),
-        clickThroughRate:
-          fetchedLinks.length > 0
-            ? parseFloat(((totalClicks / (fetchedLinks.length * 1000)) * 105).toFixed(1))
-            : 0,
-        clicksOverTime,
-        deviceBreakdown: [
-          { name: "Mobile", value: 60 },
-          { name: "Desktop", value: 35 },
-          { name: "Tablet", value: 5 },
-        ],
-        countriesBreakdown: [
-          { name: "United States", clicks: Math.floor(totalClicks * 0.5) },
-          { name: "Others", clicks: Math.floor(totalClicks * 0.5) },
-        ],
-        topReferrers: [
-          { name: "Direct", clicks: Math.floor(totalClicks * 0.4), change: 5 },
-          { name: "Social", clicks: Math.floor(totalClicks * 0.4), change: 10 },
-          { name: "Others", clicks: Math.floor(totalClicks * 0.2), change: 0 },
-        ],
-      };
-      setAnalytics(fetchedAnalytics);
+      setAnalytics(overview);
     } catch (err: any) {
       if (err instanceof AuthError) {
         navigate("/login");
@@ -134,9 +98,18 @@ export default function DashboardPage() {
     }
   };
 
-  const handleCopyLink = (shortCode: string) => {
-    navigator.clipboard.writeText(`https://lp.co/${shortCode}`);
+  const handleCopyLink = (link: Link) => {
+    navigator.clipboard.writeText(getShortUrl(link.shortCode, link.customDomainName));
     toast.success("Short URL copied!");
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      await api.exportLinksCsv();
+      toast.success("Links exported as CSV.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to export CSV.");
+    }
   };
 
   const filteredLinks = links.filter((link) => {
@@ -187,7 +160,7 @@ export default function DashboardPage() {
           <div>
             <h2 className="text-xl md:text-2xl font-extrabold text-on-surface">Dashboard</h2>
             <p className="text-xs md:text-sm text-on-surface-variant font-medium mt-0.5">
-              Real-time performance tracking for your global links.
+              Real-time performance tracking for your links.
             </p>
           </div>
 
@@ -220,7 +193,7 @@ export default function DashboardPage() {
               size="icon"
               className="h-9 w-9 flex items-center justify-center cursor-pointer"
               title="Download CSV"
-              onClick={() => toast.success("Downloading CSV report... (Simulated)")}
+              onClick={handleExportCsv}
             >
               <Download className="w-4.5 h-4.5 text-on-surface-variant" />
             </Button>
@@ -231,24 +204,18 @@ export default function DashboardPage() {
           <MetricCard
             title="Total Clicks"
             value={analytics.totalClicks.toLocaleString()}
-            change={12.5}
-            changeType="increase"
             icon={MousePointerClick}
             iconColor="primary"
           />
           <MetricCard
             title="Unique Visitors"
             value={analytics.uniqueVisitors.toLocaleString()}
-            change={8.2}
-            changeType="increase"
             icon={Users}
             iconColor="secondary"
           />
           <MetricCard
-            title="Click-through Rate"
+            title="Unique / Total Ratio"
             value={`${analytics.clickThroughRate}%`}
-            change={0.4}
-            changeType="decrease"
             icon={Percent}
             iconColor="warning"
           />
@@ -259,7 +226,7 @@ export default function DashboardPage() {
             <CardHeader className="flex flex-row justify-between items-center bg-transparent border-none">
               <div>
                 <CardTitle>Clicks Over Time</CardTitle>
-                <CardDescription>Visual timeline of redirect velocity.</CardDescription>
+                <CardDescription>Daily redirect activity across your workspace.</CardDescription>
               </div>
               <span className="flex items-center gap-1.5 text-xs text-on-surface-variant font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-primary inline-block" />
@@ -286,23 +253,17 @@ export default function DashboardPage() {
           <Card className="lg:col-span-6">
             <CardHeader className="bg-transparent border-none">
               <CardTitle>Top Countries</CardTitle>
-              <CardDescription>Top redirect locales by IP lookup.</CardDescription>
+              <CardDescription>Redirect locales reported by headers.</CardDescription>
             </CardHeader>
             <CardContent>
               <GeographyChart data={analytics.countriesBreakdown} />
-              <button
-                onClick={() => toast.success("Redirecting to map dashboard...")}
-                className="w-full mt-6 py-2.5 text-xs font-bold text-primary hover:underline border border-dashed border-outline-variant/30 rounded-lg dark:hover:bg-surface-container/10 transition-all cursor-pointer"
-              >
-                View Map Distribution
-              </button>
             </CardContent>
           </Card>
 
           <Card className="lg:col-span-6">
             <CardHeader className="bg-transparent border-none">
               <CardTitle>Top Referrers</CardTitle>
-              <CardDescription>Top incoming traffic channels.</CardDescription>
+              <CardDescription>Incoming traffic channels.</CardDescription>
             </CardHeader>
             <CardContent>
               <TopReferrersChart data={analytics.topReferrers} />
@@ -332,16 +293,16 @@ export default function DashboardPage() {
             {filteredLinks.length === 0 ? (
               <div className="p-12 text-center flex flex-col items-center">
                 <AlertCircle className="w-10 h-10 text-on-surface-variant/40 mb-3" />
-                <h4 className="text-sm font-bold text-on-surface mb-1">No links matched search query</h4>
+                <h4 className="text-sm font-bold text-on-surface mb-1">No links found</h4>
                 <p className="text-xs text-on-surface-variant font-medium">
-                  Try checking spelling or create a new short URL.
+                  Create a new short URL or adjust your search query.
                 </p>
               </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Short Code</TableHead>
+                    <TableHead>Short URL</TableHead>
                     <TableHead>Original URL</TableHead>
                     <TableHead>Clicks</TableHead>
                     <TableHead>Created</TableHead>
@@ -352,6 +313,8 @@ export default function DashboardPage() {
                 <TableBody>
                   {filteredLinks.map((link) => {
                     const isPaused = link.status === "paused";
+                    const display = getShortDisplay(link.shortCode, link.customDomainName);
+                    const fullUrl = getShortUrl(link.shortCode, link.customDomainName);
                     return (
                       <TableRow key={link.id} className={isPaused ? "opacity-60" : ""}>
                         <TableCell>
@@ -360,15 +323,24 @@ export default function DashboardPage() {
                               onClick={() => navigate(`/dashboard/links/${link.id}`)}
                               className="font-mono font-bold text-primary dark:text-primary-fixed-dim text-sm cursor-pointer hover:underline"
                             >
-                              lp.co/{link.shortCode}
+                              {display}
                             </span>
                             <button
-                              onClick={() => handleCopyLink(link.shortCode)}
+                              onClick={() => handleCopyLink(link)}
                               className="p-1.5 hover:bg-surface-container dark:hover:bg-surface-container/50 rounded-lg text-on-surface-variant hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                               title="Copy URL"
                             >
                               <Copy className="w-3.5 h-3.5" />
                             </button>
+                            <a
+                              href={fullUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 hover:bg-surface-container dark:hover:bg-surface-container/50 rounded-lg text-on-surface-variant hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
+                              title="Open Short URL"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
                           </div>
                         </TableCell>
                         <TableCell className="max-w-[220px] truncate font-medium">{link.originalUrl}</TableCell>
@@ -403,7 +375,7 @@ export default function DashboardPage() {
                               <Eye className="w-4 h-4" />
                               <span>View Analytics</span>
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleCopyLink(link.shortCode)}>
+                            <DropdownMenuItem onClick={() => handleCopyLink(link)}>
                               <Copy className="w-4 h-4" />
                               <span>Copy Link</span>
                             </DropdownMenuItem>

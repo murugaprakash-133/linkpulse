@@ -15,6 +15,14 @@ interface TopReferrersChartProps {
 }
 
 export function TopReferrersChart({ data }: TopReferrersChartProps) {
+  if (!data || data.length === 0) {
+    return (
+      <div className="py-10 text-center text-xs text-on-surface-variant font-medium">
+        No referrer traffic recorded yet.
+      </div>
+    );
+  }
+
   const getIcon = (name: string) => {
     const n = name.toLowerCase();
     if (n.includes("twitter") || n.includes("x")) {
@@ -50,8 +58,9 @@ export function TopReferrersChart({ data }: TopReferrersChartProps) {
     <div className="space-y-4">
       {data.map((item) => {
         const { icon: Icon, bgColor } = getIcon(item.name);
-        const isPositive = item.change > 0;
-        const isNegative = item.change < 0;
+        const change = item.change ?? 0;
+        const isPositive = change > 0;
+        const isNegative = change < 0;
 
         return (
           <div
@@ -69,26 +78,28 @@ export function TopReferrersChart({ data }: TopReferrersChartProps) {
               </p>
             </div>
 
-            <div className="flex items-center gap-1 font-bold text-xs">
-              {isPositive && (
-                <span className="text-success flex items-center gap-0.5">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  +{item.change}%
-                </span>
-              )}
-              {isNegative && (
-                <span className="text-error flex items-center gap-0.5">
-                  <TrendingDown className="w-3.5 h-3.5" />
-                  {item.change}%
-                </span>
-              )}
-              {!isPositive && !isNegative && (
-                <span className="text-on-surface-variant flex items-center gap-0.5">
-                  <Minus className="w-3.5 h-3.5" />
-                  {item.change}%
-                </span>
-              )}
-            </div>
+            {item.change !== undefined && (
+              <div className="flex items-center gap-1 font-bold text-xs">
+                {isPositive && (
+                  <span className="text-success flex items-center gap-0.5">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    +{change}%
+                  </span>
+                )}
+                {isNegative && (
+                  <span className="text-error flex items-center gap-0.5">
+                    <TrendingDown className="w-3.5 h-3.5" />
+                    {change}%
+                  </span>
+                )}
+                {!isPositive && !isNegative && (
+                  <span className="text-on-surface-variant flex items-center gap-0.5">
+                    <Minus className="w-3.5 h-3.5" />
+                    {change}%
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         );
       })}

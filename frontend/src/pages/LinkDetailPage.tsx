@@ -11,7 +11,10 @@ import {
   ChevronRight,
   Loader2,
   Trash2,
+  Copy,
+  Download,
 } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { MetricCard } from "@/components/MetricCard";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -22,7 +25,7 @@ import { DeviceBreakdownChart } from "@/components/charts/DeviceBreakdownChart";
 import { GeographyChart } from "@/components/charts/GeographyChart";
 import { TopReferrersChart } from "@/components/charts/TopReferrersChart";
 import DashboardSkeleton from "@/components/LoadingSkeleton";
-import { api } from "@/lib/api";
+import { api, getShortDisplay, getShortUrl } from "@/lib/api";
 import type { Link as LinkType, AnalyticsSummary } from "@/types";
 import { toast } from "sonner";
 
@@ -39,7 +42,11 @@ export default function LinkDetailPage() {
   const [title, setTitle] = React.useState("");
   const [expirationDate, setExpirationDate] = React.useState("");
   const [tags, setTags] = React.useState("");
+  const [passwordProtected, setPasswordProtected] = React.useState(false);
+  const [newPassword, setNewPassword] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+
+  const qrRef = React.useRef<HTMLDivElement>(null);
 
   const fetchLinkData = React.useCallback(async () => {
     if (!id) return;
@@ -52,6 +59,8 @@ export default function LinkDetailPage() {
       setTitle(data.link.title);
       setExpirationDate(data.link.expirationDate || "");
       setTags(data.link.tags.join(", "));
+      setPasswordProtected(data.link.passwordProtected);
+      setNewPassword("");
     } catch {
       toast.error("Link not found.");
       navigate("/dashboard");
@@ -83,13 +92,15 @@ export default function LinkDetailPage() {
         title,
         expirationDate: expirationDate || undefined,
         tags: tagsArray,
+        passwordProtected,
+        password: passwordProtected && newPassword ? newPassword : undefined,
       });
 
       toast.success("Link settings saved!");
       fetchLinkData();
       window.dispatchEvent(new Event("links-updated"));
-    } catch {
-      toast.error("Failed to update link details.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update link details.");
     } finally {
       setSaving(false);
     }
@@ -117,6 +128,19 @@ export default function LinkDetailPage() {
     );
   }
 
+  const fullShortUrl = getShortUrl(link.shortCode, link.customDomainName);
+  const shortDisplay = getShortDisplay(link.shortCode, link.customDomainName);
+
+  const handleDownloadQr = () => {
+    const canvas = qrRef.current?.querySelector("canvas");
+    if (!canvas) return;
+    const url = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${link.shortCode}-qr.png`;
+    a.click();
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6 animate-in fade-in duration-300">
@@ -127,20 +151,38 @@ export default function LinkDetailPage() {
                 Dashboard
               </span>
               <ChevronRight className="w-3.5 h-3.5" />
-              <span className="hover:text-primary cursor-pointer" onClick={() => navigate("/dashboard")}>
+              <span className="hover:text-primary cursor-pointer" onClick={() => navigate("/dashboard/links")}>
                 Links
               </span>
               <ChevronRight className="w-3.5 h-3.5" />
               <span className="text-primary dark:text-primary-fixed-dim">{link.shortCode}</span>
             </nav>
             <h1 className="text-xl md:text-2xl font-extrabold text-on-surface truncate max-w-xl">{link.title}</h1>
-            <p className="text-xs font-mono font-bold text-primary dark:text-primary-fixed-dim mt-1">
-              https://lp.co/{link.shortCode}
-            </p>
+            <div className="flex items-center gap-2 mt-1">
+              <a
+                href={fullShortUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-mono font-bold text-primary dark:text-primary-fixed-dim hover:underline"
+              >
+                {fullShortUrl}
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(fullShortUrl);
+                  toast.success("Short URL copied!");
+                }}
+                className="p-1 text-on-surface-variant hover:text-primary cursor-pointer"
+                title="Copy URL"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <button
-            onClick={() => navigate("/dashboard")}
+            onClick={() => navigate("/dashboard/links")}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-outline-variant/50 hover:bg-surface-container-low dark:hover:bg-surface-container/20 rounded-lg text-xs font-semibold cursor-pointer text-on-surface-variant hover:text-on-surface transition-all"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -177,24 +219,18 @@ export default function LinkDetailPage() {
           <MetricCard
             title="Total Clicks"
             value={analytics.totalClicks.toLocaleString()}
-            change={18.0}
-            changeType="increase"
             icon={MousePointerClick}
             iconColor="primary"
           />
           <MetricCard
             title="Unique Visitors"
             value={analytics.uniqueVisitors.toLocaleString()}
-            change={14.2}
-            changeType="increase"
             icon={Users}
             iconColor="secondary"
           />
           <MetricCard
-            title="Click-through Rate"
+            title="Unique / Total Ratio"
             value={`${analytics.clickThroughRate}%`}
-            change={0.9}
-            changeType="increase"
             icon={Percent}
             iconColor="success"
           />
@@ -260,13 +296,13 @@ export default function LinkDetailPage() {
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-on-surface-variant font-medium">
-                        Short URL Alias (Readonly)
+                        Short URL (Readonly)
                       </label>
                       <Input
                         type="text"
                         readOnly
                         disabled
-                        value={`lp.co/${link.shortCode}`}
+                        value={shortDisplay}
                         className="font-mono bg-surface-container/30 text-outline border-outline-variant/30 cursor-not-allowed select-all"
                       />
                     </div>
@@ -300,6 +336,27 @@ export default function LinkDetailPage() {
                     </div>
                   </div>
 
+                  <div className="pt-2 space-y-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-on-surface cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={passwordProtected}
+                        onChange={(e) => setPasswordProtected(e.target.checked)}
+                        className="rounded border-outline-variant"
+                      />
+                      <span>Require password to access destination</span>
+                    </label>
+
+                    {passwordProtected && (
+                      <Input
+                        type="password"
+                        placeholder={link.passwordProtected ? "Leave blank to keep existing password" : "Enter access password"}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                      />
+                    )}
+                  </div>
+
                   <div className="flex justify-between items-center pt-4 border-t border-outline-variant/30 mt-6">
                     <button
                       type="button"
@@ -316,6 +373,24 @@ export default function LinkDetailPage() {
                     </Button>
                   </div>
                 </form>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="lg:col-span-4">
+            <Card>
+              <CardHeader className="bg-surface-subtle/30">
+                <CardTitle>QR Code</CardTitle>
+                <CardDescription>Scan or download for print &amp; sharing.</CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6 flex flex-col items-center gap-4">
+                <div ref={qrRef} className="p-4 bg-white rounded-xl border border-outline-variant/40">
+                  <QRCodeCanvas value={fullShortUrl} size={160} />
+                </div>
+                <Button variant="outline" onClick={handleDownloadQr} className="w-full flex items-center gap-2 cursor-pointer">
+                  <Download className="w-4 h-4" />
+                  <span>Download QR PNG</span>
+                </Button>
               </CardContent>
             </Card>
           </div>

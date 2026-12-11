@@ -9,8 +9,11 @@ import SignupPage from "@/pages/SignupPage";
 import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 import AuthCallbackPage from "@/pages/AuthCallbackPage";
 import DashboardPage from "@/pages/DashboardPage";
+import LinksPage from "@/pages/LinksPage";
+import AnalyticsPage from "@/pages/AnalyticsPage";
 import LinkDetailPage from "@/pages/LinkDetailPage";
 import SettingsPage from "@/pages/SettingsPage";
+import UnlockLinkPage from "@/pages/UnlockLinkPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 
 export default function App() {
@@ -24,12 +27,29 @@ export default function App() {
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route path="/unlock/:shortCode" element={<UnlockLinkPage />} />
 
             <Route
               path="/dashboard"
               element={
                 <ProtectedRoute>
                   <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/links"
+              element={
+                <ProtectedRoute>
+                  <LinksPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/analytics"
+              element={
+                <ProtectedRoute>
+                  <AnalyticsPage />
                 </ProtectedRoute>
               }
             />

@@ -5,10 +5,18 @@ interface GeographyChartProps {
 }
 
 export function GeographyChart({ data }: GeographyChartProps) {
+  if (!data || data.length === 0) {
+    return (
+      <div className="py-10 text-center text-xs text-on-surface-variant font-medium">
+        No geographic click data recorded yet.
+      </div>
+    );
+  }
+
   const maxClicks = Math.max(...data.map((item) => item.clicks), 1);
 
   const formatClicks = (clicks: number) => {
-    if (clicks >= 1000) return `${(clicks / 1000).toFixed(0)}k`;
+    if (clicks >= 1000) return `${(clicks / 1000).toFixed(1)}k`;
     return clicks.toString();
   };
 

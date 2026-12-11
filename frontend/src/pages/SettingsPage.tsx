@@ -9,9 +9,9 @@ import {
   Plus,
   Copy,
   Mail,
-  CreditCard,
   CheckCircle2,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -42,6 +42,7 @@ export default function SettingsPage() {
 
   const [domains, setDomains] = React.useState<CustomDomain[]>([]);
   const [newDomain, setNewDomain] = React.useState("");
+  const [verifyingId, setVerifyingId] = React.useState<string | null>(null);
 
   const [apiKeys, setApiKeys] = React.useState<ApiKeyItem[]>([]);
   const [keyName, setKeyName] = React.useState("");
@@ -145,10 +146,23 @@ export default function SettingsPage() {
     try {
       await api.addDomain({ domainName: newDomain });
       setNewDomain("");
-      toast.success("Domain added. Please configure your CNAME mapping.");
+      toast.success("Domain added! Configure the TXT & CNAME records below, then click Verify DNS.");
       fetchDomains();
     } catch (error: any) {
       toast.error(error.message || "Failed to add domain");
+    }
+  };
+
+  const handleVerifyDomain = async (id: string) => {
+    setVerifyingId(id);
+    try {
+      await api.verifyDomain(id);
+      toast.success("Custom domain verified and active!");
+      fetchDomains();
+    } catch (error: any) {
+      toast.error(error.message || "DNS verification failed yet");
+    } finally {
+      setVerifyingId(null);
     }
   };
 
@@ -217,7 +231,7 @@ export default function SettingsPage() {
         <div>
           <h2 className="text-xl md:text-2xl font-extrabold text-on-surface">Settings</h2>
           <p className="text-xs md:text-sm text-on-surface-variant font-medium mt-0.5">
-            Manage your account configurations, domains, APIs, and workspace settings.
+            Manage your profile, optional custom domains, and API credentials.
           </p>
         </div>
 
@@ -234,10 +248,6 @@ export default function SettingsPage() {
             <TabsTrigger value="apiKeys">
               <Key className="w-4.5 h-4.5" />
               <span>API Credentials</span>
-            </TabsTrigger>
-            <TabsTrigger value="billing">
-              <CreditCard className="w-4.5 h-4.5" />
-              <span>Billing</span>
             </TabsTrigger>
           </TabsList>
 
@@ -258,20 +268,7 @@ export default function SettingsPage() {
                         alt="Profile photo"
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-primary/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Plus className="w-6 h-6 text-white" />
-                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toast.success("Photo picker launched...")}
-                      className="mt-3 text-xs font-bold text-primary hover:underline cursor-pointer"
-                    >
-                      Change Photo
-                    </button>
-                    <p className="text-[9px] font-mono text-on-surface-variant dark:text-outline-variant mt-1.5 uppercase tracking-wider">
-                      JPG, GIF or PNG. Max size 800k.
-                    </p>
                   </div>
 
                   <form onSubmit={handleSaveProfile} className="md:col-span-8 space-y-4">
@@ -399,8 +396,10 @@ export default function SettingsPage() {
           <TabsContent value="domains" className="space-y-6">
             <Card>
               <CardHeader className="bg-surface-subtle/30">
-                <CardTitle>Branded Links</CardTitle>
-                <CardDescription>Branded custom domains for shortcode redirection.</CardDescription>
+                <CardTitle>Bring Your Own Custom Domain (Optional)</CardTitle>
+                <CardDescription>
+                  No domain is required to use LinkPulse. If you already own a domain, add it below and configure your DNS records.
+                </CardDescription>
               </CardHeader>
               <CardContent className="pt-6">
                 <form onSubmit={handleAddDomain} className="flex gap-4 max-w-xl mb-8">
@@ -408,7 +407,7 @@ export default function SettingsPage() {
                     <Input
                       type="text"
                       required
-                      placeholder="e.g. go.mycompany.com"
+                      placeholder="e.g. go.yourdomain.com"
                       value={newDomain}
                       onChange={(e) => setNewDomain(e.target.value)}
                       icon={<Globe className="w-4 h-4 text-outline" />}
@@ -424,35 +423,67 @@ export default function SettingsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Domain Name</TableHead>
+                      <TableHead>DNS Instructions</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Type</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {domains.map((dom) => (
-                      <TableRow key={dom.id || dom.domainName}>
-                        <TableCell className="font-mono font-bold text-on-surface">{dom.domainName}</TableCell>
-                        <TableCell>
-                          <span
-                            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                              dom.verified ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
-                            }`}
-                          >
-                            {dom.verified ? "Active" : "Pending"}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-xs">Custom</TableCell>
-                        <TableCell className="text-right">
-                          <button
-                            onClick={() => handleDeleteDomain(dom.id)}
-                            className="text-xs font-bold text-error hover:underline cursor-pointer"
-                          >
-                            Remove
-                          </button>
+                    {domains.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center py-8 text-xs text-on-surface-variant">
+                          No custom domains added. Short links use your default LinkPulse host automatically.
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      domains.map((dom) => {
+                        const isActive = dom.verificationStatus === "Active";
+                        return (
+                          <TableRow key={dom.id || dom.domainName}>
+                            <TableCell className="font-mono font-bold text-on-surface">{dom.domainName}</TableCell>
+                            <TableCell className="text-[11px] font-mono text-on-surface-variant space-y-1">
+                              <div>
+                                CNAME: <span className="text-on-surface">{dom.cnameTarget || "your-backend-host"}</span>
+                              </div>
+                              {dom.verificationToken && (
+                                <div>
+                                  TXT (_linkpulse-verify): <span className="text-on-surface">{dom.verificationToken}</span>
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                                  isActive ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
+                                }`}
+                              >
+                                {isActive ? "Active" : "Pending DNS"}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right space-x-3">
+                              {!isActive && (
+                                <button
+                                  type="button"
+                                  disabled={verifyingId === dom.id}
+                                  onClick={() => handleVerifyDomain(dom.id)}
+                                  className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-50"
+                                >
+                                  <RefreshCw className={`w-3.5 h-3.5 ${verifyingId === dom.id ? "animate-spin" : ""}`} />
+                                  <span>Verify DNS</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDomain(dom.id)}
+                                className="text-xs font-bold text-error hover:underline cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
                   </TableBody>
                 </Table>
               </CardContent>
@@ -463,7 +494,9 @@ export default function SettingsPage() {
             <Card>
               <CardHeader className="bg-surface-subtle/30">
                 <CardTitle>Integrations &amp; API Credentials</CardTitle>
-                <CardDescription>Generate private API tokens to shorten URLs programmatically.</CardDescription>
+                <CardDescription>
+                  Generate private API tokens (pass via <span className="font-mono">X-API-Key</span> header) to shorten URLs programmatically.
+                </CardDescription>
               </CardHeader>
               <CardContent className="pt-6">
                 <form onSubmit={handleGenerateApiKey} className="flex gap-4 max-w-xl mb-6">
@@ -527,86 +560,28 @@ export default function SettingsPage() {
                         <TableCell className="font-bold text-on-surface">{key.label}</TableCell>
                         <TableCell className="font-mono text-xs">{key.maskedKey}</TableCell>
                         <TableCell className="text-xs">
-                          {new Date(key.createdTime).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
+                          {key.createdAt
+                            ? new Date(key.createdAt).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })
+                            : "-"}
                         </TableCell>
                         <TableCell className="text-right">
-                          <button
-                            onClick={() => handleRevokeApiKey(key.id)}
-                            className="text-xs font-bold text-error hover:underline cursor-pointer"
-                          >
-                            Revoke
-                          </button>
+                          {key.revoked ? (
+                            <span className="text-xs font-mono text-on-surface-variant">Revoked</span>
+                          ) : (
+                            <button
+                              onClick={() => handleRevokeApiKey(key.id)}
+                              className="text-xs font-bold text-error hover:underline cursor-pointer"
+                            >
+                              Revoke
+                            </button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="billing" className="space-y-6">
-            <Card>
-              <CardHeader className="bg-surface-subtle/30">
-                <CardTitle>Billing &amp; Invoices</CardTitle>
-                <CardDescription>Current tier plan: Pro Workspace.</CardDescription>
-              </CardHeader>
-              <CardContent className="pt-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
-                  <div className="p-6 bg-surface-container-low dark:bg-surface-container/20 rounded-xl border border-outline-variant/30 flex justify-between items-center">
-                    <div>
-                      <p className="text-xs font-mono font-bold text-primary dark:text-primary-fixed-dim uppercase tracking-wider">
-                        Plan Tier
-                      </p>
-                      <h4 className="text-lg font-bold text-on-surface mt-1">Pro Plan</h4>
-                      <p className="text-[10px] text-on-surface-variant dark:text-outline-variant mt-0.5">
-                        $29 / month billing
-                      </p>
-                    </div>
-                    <Button variant="outline" className="cursor-pointer">
-                      Upgrade Plan
-                    </Button>
-                  </div>
-
-                  <div className="p-6 bg-surface-container-low dark:bg-surface-container/20 rounded-xl border border-outline-variant/30 flex justify-between items-center">
-                    <div>
-                      <p className="text-xs font-mono font-bold text-secondary uppercase tracking-wider">Payment Method</p>
-                      <h4 className="text-sm font-bold text-on-surface mt-1.5 flex items-center gap-2">
-                        <CreditCard className="w-4 h-4 text-on-surface-variant" />
-                        <span>Visa ending in •••• 4242</span>
-                      </h4>
-                    </div>
-                    <Button variant="outline" className="cursor-pointer">
-                      Edit card
-                    </Button>
-                  </div>
-                </div>
-
-                <h3 className="text-sm font-bold text-on-surface mb-4 uppercase tracking-wider">Payment Invoices</h3>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Invoice ID</TableHead>
-                      <TableHead>Invoice Date</TableHead>
-                      <TableHead>Amount Paid</TableHead>
-                      <TableHead>Billing Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell className="font-mono text-xs font-bold text-on-surface">INV-2024-001</TableCell>
-                      <TableCell className="text-xs">Oct 01, 2024</TableCell>
-                      <TableCell className="text-xs font-bold">$29.00</TableCell>
-                      <TableCell>
-                        <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 bg-success/15 text-success rounded uppercase tracking-wider">
-                          Paid
-                        </span>
-                      </TableCell>
-                    </TableRow>
                   </TableBody>
                 </Table>
               </CardContent>

@@ -11,7 +11,26 @@ import type {
 } from "@/types";
 import { supabase, getAccessToken, getSessionUser } from "@/lib/supabase";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
+const SHORT_BASE_URL = (import.meta.env.VITE_SHORT_BASE_URL || API_BASE_URL).replace(/\/$/, "");
+
+export function getDefaultShortHost(): string {
+  return SHORT_BASE_URL.replace(/^https?:\/\//, "");
+}
+
+export function getShortUrl(shortCode: string, customDomainName?: string | null): string {
+  if (customDomainName) {
+    return `https://${customDomainName}/${shortCode}`;
+  }
+  return `${SHORT_BASE_URL}/${shortCode}`;
+}
+
+export function getShortDisplay(shortCode: string, customDomainName?: string | null): string {
+  if (customDomainName) {
+    return `${customDomainName}/${shortCode}`;
+  }
+  return `${getDefaultShortHost()}/${shortCode}`;
+}
 
 export class AuthError extends Error {
   constructor(message: string = "Not authenticated") {
@@ -28,7 +47,9 @@ async function request(path: string, options: RequestInit = {}) {
 
   const headers = new Headers(options.headers);
   headers.set("Authorization", `Bearer ${token}`);
-  headers.set("Content-Type", "application/json");
+  if (!headers.has("Content-Type") && options.body) {
+    headers.set("Content-Type", "application/json");
+  }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
@@ -78,7 +99,44 @@ function mapBackendLink(backendLink: any): Link {
     expirationDate: backendLink.expirationDate || undefined,
     passwordProtected: backendLink.isPasswordProtected || false,
     password: backendLink.password || undefined,
+    customDomainId: backendLink.customDomainId || null,
+    customDomainName: backendLink.customDomainName || null,
     clickTracking: true,
+  };
+}
+
+function mapStatPointsToCountries(points: any[]): CountryBreakdownPoint[] {
+  return (points || []).map((p) => ({
+    name: p.name,
+    clicks: Number(p.value ?? p.clicks ?? 0),
+  }));
+}
+
+function mapStatPointsToDevices(points: any[]): DeviceBreakdownPoint[] {
+  return (points || []).map((p) => ({
+    name: p.name,
+    value: Number(p.value ?? 0),
+  }));
+}
+
+function mapStatPointsToReferrers(points: any[]): ReferrerBreakdownPoint[] {
+  return (points || []).map((p) => ({
+    name: p.name,
+    clicks: Number(p.value ?? p.clicks ?? 0),
+    change: p.change,
+  }));
+}
+
+function mapSummaryResponse(summary: any): AnalyticsSummary {
+  return {
+    totalClicks: Number(summary?.totalClicks ?? 0),
+    uniqueVisitors: Number(summary?.uniqueVisitors ?? 0),
+    clickThroughRate: Number(summary?.clickThroughRate ?? 0),
+    topCountry: summary?.topCountry,
+    clicksOverTime: (summary?.clicksOverTime || []) as ClicksOverTimePoint[],
+    deviceBreakdown: mapStatPointsToDevices(summary?.deviceBreakdown),
+    countriesBreakdown: mapStatPointsToCountries(summary?.countriesBreakdown),
+    topReferrers: mapStatPointsToReferrers(summary?.topReferrers),
   };
 }
 
@@ -131,6 +189,7 @@ export const api = {
   createLink: async (linkData: {
     originalUrl: string;
     shortCode?: string;
+    title?: string;
     customDomainId?: string | null;
     expirationDate?: string;
     passwordProtected?: boolean;
@@ -140,6 +199,7 @@ export const api = {
     const payload = {
       destinationUrl: linkData.originalUrl,
       customAlias: linkData.shortCode || null,
+      title: linkData.title || null,
       customDomainId: linkData.customDomainId || null,
       expirationDate: linkData.expirationDate || null,
       isPasswordProtected: linkData.passwordProtected || false,
@@ -157,6 +217,7 @@ export const api = {
     const payload = {
       destinationUrl: linkData.originalUrl,
       customAlias: linkData.shortCode || null,
+      title: linkData.title || null,
       expirationDate: linkData.expirationDate || null,
       isPasswordProtected: linkData.passwordProtected || false,
       password: linkData.password || null,
@@ -182,25 +243,30 @@ export const api = {
     return mapBackendLink(res);
   },
 
+  exportLinksCsv: async (): Promise<void> => {
+    const token = await getAccessToken();
+    if (!token) throw new AuthError("No active session JWT available.");
+    const response = await fetch(`${API_BASE_URL}/api/links/export`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      throw new Error("Failed to export CSV");
+    }
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "linkpulse-links.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
   // ANALYTICS
-  getLinkSummary: async (id: string): Promise<AnalyticsSummary> => {
-    return request(`/api/analytics/links/${id}/summary`);
-  },
-
-  getLinkTimeseries: async (id: string, range: string = "30d"): Promise<ClicksOverTimePoint[]> => {
-    return request(`/api/analytics/links/${id}/timeseries?range=${range}`);
-  },
-
-  getLinkGeography: async (id: string): Promise<CountryBreakdownPoint[]> => {
-    return request(`/api/analytics/links/${id}/geography`);
-  },
-
-  getLinkDevices: async (id: string): Promise<DeviceBreakdownPoint[]> => {
-    return request(`/api/analytics/links/${id}/devices`);
-  },
-
-  getLinkReferrers: async (id: string): Promise<ReferrerBreakdownPoint[]> => {
-    return request(`/api/analytics/links/${id}/referrers`);
+  getWorkspaceAnalytics: async (range: string = "30d"): Promise<AnalyticsSummary> => {
+    const res = await request(`/api/analytics/overview?range=${range}`);
+    return mapSummaryResponse(res);
   },
 
   getLinkAnalytics: async (
@@ -218,14 +284,43 @@ export const api = {
 
     return {
       link: mapBackendLink(link),
-      totalClicks: summary.totalClicks,
-      uniqueVisitors: summary.uniqueVisitors,
-      clickThroughRate: summary.clickThroughRate,
-      clicksOverTime: timeseries,
-      deviceBreakdown: devices,
-      countriesBreakdown: geography,
-      topReferrers: referrers,
+      totalClicks: Number(summary.totalClicks ?? 0),
+      uniqueVisitors: Number(summary.uniqueVisitors ?? 0),
+      clickThroughRate: Number(summary.clickThroughRate ?? 0),
+      topCountry: summary.topCountry,
+      clicksOverTime: timeseries || [],
+      deviceBreakdown: mapStatPointsToDevices(devices),
+      countriesBreakdown: mapStatPointsToCountries(geography),
+      topReferrers: mapStatPointsToReferrers(referrers),
     };
+  },
+
+  // PUBLIC PASSWORD UNLOCK
+  verifyLinkPassword: async (
+    shortCode: string,
+    password: string,
+    domain?: string | null
+  ): Promise<string> => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/public/links/${encodeURIComponent(shortCode)}/verify-password`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, domain: domain || null }),
+      }
+    );
+    if (!response.ok) {
+      let message = "Incorrect password";
+      try {
+        const err = await response.json();
+        message = err.message || message;
+      } catch {
+        // ignore
+      }
+      throw new Error(message);
+    }
+    const data = await response.json();
+    return data.destinationUrl;
   },
 
   // DOMAINS
@@ -237,6 +332,12 @@ export const api = {
     return request("/api/domains", {
       method: "POST",
       body: JSON.stringify(data),
+    });
+  },
+
+  verifyDomain: async (id: string): Promise<CustomDomain> => {
+    return request(`/api/domains/${id}/verify`, {
+      method: "POST",
     });
   },
 
@@ -252,8 +353,9 @@ export const api = {
   },
 
   createApiKey: async (label: string): Promise<ApiKeyItem> => {
-    return request(`/api/keys?label=${encodeURIComponent(label)}`, {
+    return request("/api/keys", {
       method: "POST",
+      body: JSON.stringify({ label }),
     });
   },
 

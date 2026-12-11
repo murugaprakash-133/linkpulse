@@ -10,16 +10,9 @@ export interface Link {
   expirationDate?: string;
   passwordProtected: boolean;
   password?: string;
+  customDomainId?: string | null;
+  customDomainName?: string | null;
   clickTracking: boolean;
-}
-
-export interface ClickEvent {
-  id: string;
-  linkId: string;
-  timestamp: string;
-  country: string;
-  device: "mobile" | "desktop" | "tablet";
-  referrer: string;
 }
 
 export interface User {
@@ -49,13 +42,14 @@ export interface CountryBreakdownPoint {
 export interface ReferrerBreakdownPoint {
   name: string;
   clicks: number;
-  change: number;
+  change?: number;
 }
 
 export interface AnalyticsSummary {
   totalClicks: number;
   uniqueVisitors: number;
   clickThroughRate: number;
+  topCountry?: string;
   clicksOverTime: ClicksOverTimePoint[];
   deviceBreakdown: DeviceBreakdownPoint[];
   countriesBreakdown: CountryBreakdownPoint[];
@@ -65,7 +59,11 @@ export interface AnalyticsSummary {
 export interface CustomDomain {
   id: string;
   domainName: string;
-  verified: boolean;
+  verificationStatus: string;
+  verificationToken?: string;
+  cnameTarget?: string;
+  verifiedAt?: string;
+  createdAt?: string;
 }
 
 export interface ApiKeyItem {
@@ -73,5 +71,7 @@ export interface ApiKeyItem {
   label: string;
   maskedKey: string;
   rawKey?: string;
-  createdTime: string;
+  createdAt?: string;
+  lastUsedAt?: string;
+  revoked?: boolean;
 }
